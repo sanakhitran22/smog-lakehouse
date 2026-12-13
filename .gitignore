@@ -1,0 +1,5 @@
+data/
+*.csv
+*.csv.gz
+openaq_raw/
+firms_raw/
