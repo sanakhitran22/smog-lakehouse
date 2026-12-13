@@ -10,6 +10,21 @@ The project builds a batch lakehouse on Databricks that joins three public datas
 
 ![Architecture](docs/architecture.png)
 
+
+## Dashboard
+
+**Overview:** daily PM2.5 against the model, with headline figures for the selected season.
+
+![Overview page](docs/dashboard_overview.png)
+
+**Fire activity:** where fires burn, fire detections against PM2.5 by season, and when in the season fires matter most.
+
+![Fire activity page](docs/dashboard_fire_activity.png)
+
+**Model and evidence:** what drives PM2.5, model comparison and sensor calibration.
+
+![Model and evidence page](docs/dashboard_model_evidence.png)
+
 ## Contents
 
 1. [Repository structure](#repository-structure)
