@@ -1,6 +1,8 @@
 # Lahore Smog Source Attribution Using a Databricks Lakehouse
 
-Group 8, Platform and Architecture of Data Science Projects, NUST SEECS.
+Group 8, Platform and Architecture of Data Science Projects, NUST SEECS, December 2026.
+
+**Authors:** Sana Khan Khitran, Huma Ejaz, Attiqa Bano
 
 **Business question:** on a given smog day in Lahore, how much of the PM2.5 is linked to crop fires burning upwind, and how much to weather that traps pollution?
 
