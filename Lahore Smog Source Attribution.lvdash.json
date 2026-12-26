@@ -1,0 +1,1206 @@
+{
+  "datasets": [
+    {
+      "name": "3fd48c4d",
+      "displayName": "daily",
+      "queryLines": [
+        "SELECT\r\n",
+        "  date,\r\n",
+        "  season,\r\n",
+        "  ROUND(pm25_actual, 1) AS pm25_actual,\r\n",
+        "  ROUND(predicted_pm25, 1) AS pm25_predicted,\r\n",
+        "  ROUND(fire_contribution, 1) AS fire_contribution,\r\n",
+        "  ROUND(weather_contribution, 1) AS weather_contribution,\r\n",
+        "  fire_count\r\n",
+        "FROM workspace.smog_gold.daily_attribution\r\n",
+        "ORDER BY date"
+      ]
+    },
+    {
+      "name": "547bc32b",
+      "displayName": "half_month",
+      "queryLines": [
+        "SELECT\r\n",
+        "  MONTH(date) * 10 + IF(DAY(date) <= 15, 0, 1) AS sort_key,\r\n",
+        "  CONCAT(CAST((MONTH(date) - 10) * 2 + IF(DAY(date) <= 15, 1, 2) AS STRING), '. ',\r\n",
+        "         DATE_FORMAT(date, 'MMM'), IF(DAY(date) <= 15, ' 1 to 15', ' 16 to end')) AS period,\r\n",
+        "  ROUND(AVG(fire_count), 0) AS mean_daily_fires,\r\n",
+        "  ROUND(AVG(pm25_actual), 1) AS mean_pm25,\r\n",
+        "  ROUND(AVG(fire_contribution), 1) AS mean_fire_contribution\r\n",
+        "FROM workspace.smog_gold.daily_attribution\r\n",
+        "GROUP BY 1, 2\r\n",
+        "ORDER BY 1"
+      ]
+    },
+    {
+      "name": "22cb77ed",
+      "displayName": "fire_map",
+      "queryLines": [
+        "SELECT season, ROUND(lat, 3) AS latitude, ROUND(lon, 3) AS longitude, fire_count,\r\n",
+        "       ROUND(fire_frp, 0) AS fire_power_mw, ROUND(upwind_load, 1) AS upwind_load\r\n",
+        "FROM workspace.smog_gold.fire_hex_season\r\n",
+        "WHERE fire_count >= 5"
+      ]
+    },
+    {
+      "name": "25b82c21",
+      "displayName": "seasons",
+      "queryLines": [
+        "SELECT\r\n",
+        "  f.season,\r\n",
+        "  COUNT(*) AS season_days,\r\n",
+        "  COUNT(a.pm25_actual) AS days_with_pm25,\r\n",
+        "  ROUND(AVG(a.pm25_actual), 1) AS mean_pm25,\r\n",
+        "  SUM(CASE WHEN a.pm25_actual > 250 THEN 1 ELSE 0 END) AS hazardous_days,\r\n",
+        "  SUM(f.fire_count) AS total_fires,\r\n",
+        "  ROUND(MAX(a.fire_contribution), 1) AS peak_fire_contribution\r\n",
+        "FROM workspace.smog_gold.daily_features f\r\n",
+        "LEFT JOIN workspace.smog_gold.daily_attribution a ON f.date = a.date\r\n",
+        "GROUP BY f.season\r\n",
+        "ORDER BY f.season"
+      ]
+    },
+    {
+      "name": "2fa00068",
+      "displayName": "models",
+      "queryLines": [
+        "SELECT task, model, ROUND(validation_mae, 1) AS validation_mae_2024, ROUND(validation_r2, 3) AS validation_r2_2024,\r\n",
+        "       ROUND(test_mae, 1) AS test_mae_2025, ROUND(test_r2, 3) AS test_r2_2025\r\n",
+        "FROM workspace.smog_gold.model_metrics\r\n",
+        "ORDER BY task DESC, validation_mae"
+      ]
+    },
+    {
+      "name": "f8b3e3fd",
+      "displayName": "drivers",
+      "queryLines": [
+        "SELECT\r\n",
+        "  CASE feature\r\n",
+        "    WHEN 'temp_mean' THEN 'Temperature'\r\n",
+        "    WHEN 'log_blh_mean' THEN 'Boundary layer height (daily)'\r\n",
+        "    WHEN 'log_blh_night' THEN 'Boundary layer height (night)'\r\n",
+        "    WHEN 'log_fire_frp' THEN 'Total fire power'\r\n",
+        "    WHEN 'wind_mean' THEN 'Wind speed'\r\n",
+        "    WHEN 'log_upwind_load_lag2' THEN 'Upwind fires, 2 days earlier'\r\n",
+        "    WHEN 'rh_mean' THEN 'Humidity'\r\n",
+        "    WHEN 'calm_hours' THEN 'Calm hours'\r\n",
+        "    WHEN 'log_upwind_load_lag1' THEN 'Upwind fires, 1 day earlier'\r\n",
+        "    WHEN 'temp_range' THEN 'Daily temperature range'\r\n",
+        "    WHEN 'log_upwind_load' THEN 'Upwind fires, same day'\r\n",
+        "    ELSE feature END AS driver,\r\n",
+        "  `group`,\r\n",
+        "  ROUND(mean_abs_shap, 4) AS importance\r\n",
+        "FROM workspace.smog_gold.feature_importance\r\n",
+        "ORDER BY importance DESC"
+      ]
+    },
+    {
+      "name": "70147b30",
+      "displayName": "calibration",
+      "queryLines": [
+        "SELECT\r\n",
+        "  CASE location_id\r\n",
+        "    WHEN 8664 THEN 'US Consulate (reference)'\r\n",
+        "    WHEN 1894641 THEN 'Clarity sensor'\r\n",
+        "    WHEN 4515157 THEN 'AirGradient, Barki'\r\n",
+        "    WHEN 4527035 THEN 'AirGradient, Civil Secretariat'\r\n",
+        "    WHEN 4568423 THEN 'AirGradient, Model Town'\r\n",
+        "  END AS station,\r\n",
+        "  calibrated_against,\r\n",
+        "  ROUND(intercept, 1) AS intercept,\r\n",
+        "  ROUND(slope, 3) AS slope,\r\n",
+        "  ROUND(r2, 3) AS r2,\r\n",
+        "  overlap_hours\r\n",
+        "FROM workspace.smog_silver.sensor_calibration\r\n",
+        "ORDER BY overlap_hours DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "3a6ddb80",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "daily-pm25-lahore-actual-vs-model-ug-m3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd48c4d",
+                  "fields": [
+                    {
+                      "name": "daily(date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `date`)"
+                    },
+                    {
+                      "name": "avg(pm25_actual)",
+                      "expression": "AVG(`pm25_actual`)"
+                    },
+                    {
+                      "name": "avg(pm25_predicted)",
+                      "expression": "AVG(`pm25_predicted`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-size: 14px;\">*Daily PM2.5 in Lahore: actual vs model (µg/m³)*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "avg(pm25_actual)"
+                    },
+                    {
+                      "fieldName": "avg(pm25_predicted)"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 10,
+            "height": 11
+          }
+        },
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bc6c611f0c92aa61cfecfbda5a_season",
+                "query": {
+                  "datasetName": "3fd48c4d",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bd5b741247b615df66bab2ed55_season",
+                "query": {
+                  "datasetName": "22cb77ed",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bdf2261db794476ba8cddce05f_season",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2024"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">*Season*</span></span>",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bc6c611f0c92aa61cfecfbda5a_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bd5b741247b615df66bab2ed55_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bdf2261db794476ba8cddce05f_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d51bdc7e",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Lahore Smog Source Attribution\n",
+                    "\n",
+                    "Daily PM2.5 in Lahore during the October to December smog season, and how much of it is linked to crop fires detected by NASA satellites upwind of the city."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mean-pm25-ug-m3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "avg(mean_pm25)",
+                      "expression": "AVG(`mean_pm25`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-size: 18px;\">*Mean PM2.5 (µg/m³)*</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(mean_pm25)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "ddf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "sum(hazardous_days)",
+                      "expression": "SUM(`hazardous_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-size: 17px;\">*Hazardous days (PM2.5 above 250)*</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(hazardous_days)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "satellite-fire-detections",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "sum(total_fires)",
+                      "expression": "SUM(`total_fires`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-size: 18px;\">*Satellite fire detections*</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_fires)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 8,
+            "width": 2,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "bcf321e0",
+      "displayName": "Fire activity",
+      "layout": [
+        {
+          "widget": {
+            "name": "satellite-fire-detections-punjab-study-area",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "22cb77ed",
+                  "fields": [
+                    {
+                      "name": "upwind_load",
+                      "expression": "`upwind_load`"
+                    },
+                    {
+                      "name": "latitude",
+                      "expression": "`latitude`"
+                    },
+                    {
+                      "name": "longitude",
+                      "expression": "`longitude`"
+                    },
+                    {
+                      "name": "fire_power_mw",
+                      "expression": "`fire_power_mw`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">*Satellite fire detections, Punjab study area*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "mark": {
+                "shape": "circle",
+                "opacity": 0.69,
+                "size": -1.5
+              },
+              "widgetType": "symbol-map",
+              "encodings": {
+                "coordinates": {
+                  "latitude": {
+                    "fieldName": "latitude"
+                  },
+                  "longitude": {
+                    "fieldName": "longitude"
+                  }
+                },
+                "color": {
+                  "fieldName": "upwind_load",
+                  "displayName": "Smoke toward Lahore ",
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "reds"
+                    }
+                  }
+                },
+                "size": {
+                  "fieldName": "fire_power_mw",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 7,
+            "height": 11
+          }
+        },
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bd5b741247b615df66bab2ed55_season",
+                "query": {
+                  "datasetName": "22cb77ed",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bc6c611f0c92aa61cfecfbda5a_season",
+                "query": {
+                  "datasetName": "3fd48c4d",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2024"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Season",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bd5b741247b615df66bab2ed55_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1f6bc37561b41b5ee2ff6589a52f0/datasets/01f1f6bc6c611f0c92aa61cfecfbda5a_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fires-fell-sharply-smog-did-not-fire-detections-vs-mean-pm25",
+            "queries": [
+              {
+                "name": "combo_primary_1",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "sum(total_fires)",
+                      "expression": "SUM(`total_fires`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "combo_secondary_1",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "avg(mean_pm25)",
+                      "expression": "AVG(`mean_pm25`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-size: 18px;\">*Fires fell sharply, smog did not: fire detections vs mean PM2.5 by season*</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "combo",
+              "encodings": {
+                "x": {
+                  "fieldName": "season",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "primary": {
+                    "scale": {
+                      "type": "quantitative"
+                    },
+                    "layers": [
+                      {
+                        "visual": "bar",
+                        "encodings": {
+                          "value": {
+                            "fields": [
+                              {
+                                "fieldName": "sum(total_fires)"
+                              }
+                            ]
+                          }
+                        },
+                        "queryName": "combo_primary_1"
+                      }
+                    ],
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    },
+                    "axis": {
+                      "title": "Fire detections"
+                    }
+                  },
+                  "secondary": {
+                    "scale": {
+                      "type": "quantitative"
+                    },
+                    "layers": [
+                      {
+                        "visual": "line",
+                        "encodings": {
+                          "value": {
+                            "fields": [
+                              {
+                                "fieldName": "avg(mean_pm25)"
+                              }
+                            ]
+                          },
+                          "label": {
+                            "show": false
+                          }
+                        },
+                        "queryName": "combo_secondary_1"
+                      }
+                    ],
+                    "axis": {
+                      "title": "Mean PM2.5 (µg/m³)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 0,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "when-fires-matter-contribution-by-half-month-all-seasons-ugm3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "547bc32b",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "avg(mean_fire_contribution)",
+                      "expression": "AVG(`mean_fire_contribution`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">*When fires matter: contribution by half month, all seasons (µg/m³)*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(mean_fire_contribution)",
+                  "displayName": "Fire contribution (µg/m³ vs average day)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 6,
+            "width": 5,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "fb8071d4",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Fire activity\n",
+                    "\n",
+                    "Where crop fires burn, when in the season they matter, and how fire counts compare with Lahore's PM2.5 over the years. The map follows the season filter; the two charts on the right always show all seasons."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 5,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "bb18e154",
+      "displayName": "Model and evidence",
+      "layout": [
+        {
+          "widget": {
+            "name": "662a58d6",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Model and evidence\n",
+                    "\n",
+                    "A LightGBM model explains daily PM2.5 from weather and upwind fire activity, and SHAP values split each prediction into a weather part and a fire part. Models were trained on 2019 to 2023, validated on 2024 and tested on 2025. Low-cost sensors were calibrated against the US Consulate reference monitor."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "what-drives-lahore-pm25-mean-absolute-shap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f8b3e3fd",
+                  "fields": [
+                    {
+                      "name": "group",
+                      "expression": "`group`"
+                    },
+                    {
+                      "name": "avg(importance)",
+                      "expression": "AVG(`importance`)"
+                    },
+                    {
+                      "name": "driver",
+                      "expression": "`driver`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">*What drives Lahore PM2.5 (mean absolute SHAP)*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "avg(importance)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "driver",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "group",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "fire",
+                        "color": "#9C1607"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "model-comparison-validation-2024-test-2025-mae-in-ug-m3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2fa00068",
+                  "fields": [
+                    {
+                      "name": "task",
+                      "expression": "`task`"
+                    },
+                    {
+                      "name": "model",
+                      "expression": "`model`"
+                    },
+                    {
+                      "name": "validation_mae_2024",
+                      "expression": "`validation_mae_2024`"
+                    },
+                    {
+                      "name": "validation_r2_2024",
+                      "expression": "`validation_r2_2024`"
+                    },
+                    {
+                      "name": "test_mae_2025",
+                      "expression": "`test_mae_2025`"
+                    },
+                    {
+                      "name": "test_r2_2025",
+                      "expression": "`test_r2_2025`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 500;font-size: 18px;\">*Model comparison: validation 2024, test 2025 (MAE in µg/m³)*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "task"
+                  },
+                  {
+                    "fieldName": "model"
+                  },
+                  {
+                    "fieldName": "validation_mae_2024"
+                  },
+                  {
+                    "fieldName": "validation_r2_2024"
+                  },
+                  {
+                    "fieldName": "test_mae_2025"
+                  },
+                  {
+                    "fieldName": "test_r2_2025"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "season-summary-2019-2026",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "25b82c21",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "days_with_pm25",
+                      "expression": "`days_with_pm25`"
+                    },
+                    {
+                      "name": "mean_pm25",
+                      "expression": "`mean_pm25`"
+                    },
+                    {
+                      "name": "hazardous_days",
+                      "expression": "`hazardous_days`"
+                    },
+                    {
+                      "name": "total_fires",
+                      "expression": "`total_fires`"
+                    },
+                    {
+                      "name": "peak_fire_contribution",
+                      "expression": "`peak_fire_contribution`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">Season summary, 2019 to 2026</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "season"
+                  },
+                  {
+                    "fieldName": "days_with_pm25"
+                  },
+                  {
+                    "fieldName": "mean_pm25"
+                  },
+                  {
+                    "fieldName": "hazardous_days"
+                  },
+                  {
+                    "fieldName": "total_fires"
+                  },
+                  {
+                    "fieldName": "peak_fire_contribution"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "low-cost-sensor-calibration-linear-fit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "70147b30",
+                  "fields": [
+                    {
+                      "name": "station",
+                      "expression": "`station`"
+                    },
+                    {
+                      "name": "calibrated_against",
+                      "expression": "`calibrated_against`"
+                    },
+                    {
+                      "name": "slope",
+                      "expression": "`slope`"
+                    },
+                    {
+                      "name": "intercept",
+                      "expression": "`intercept`"
+                    },
+                    {
+                      "name": "r2",
+                      "expression": "`r2`"
+                    },
+                    {
+                      "name": "overlap_hours",
+                      "expression": "`overlap_hours`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 18px;\">*Low-cost sensor calibration (linear fit)*</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "station"
+                  },
+                  {
+                    "fieldName": "calibrated_against"
+                  },
+                  {
+                    "fieldName": "slope"
+                  },
+                  {
+                    "fieldName": "intercept"
+                  },
+                  {
+                    "fieldName": "r2"
+                  },
+                  {
+                    "fieldName": "overlap_hours"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 4
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
